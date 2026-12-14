@@ -33,12 +33,13 @@ public sealed class DocTrUtil : IDocTrUtil
     public async ValueTask<string> EnsureInstalled(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed.Value, this);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
-        SemaphoreLease lease = await _gate.Acquire(linked.Token).ConfigureAwait(false);
+        using var linked = cancellationToken.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token) : null;
+        CancellationToken operationToken = linked?.Token ?? _lifetime.Token;
+        SemaphoreLease lease = await _gate.Acquire(operationToken).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed.Value, this);
-            return await Prepare(linked.Token).ConfigureAwait(false);
+            return await Prepare(operationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -52,7 +53,7 @@ public sealed class DocTrUtil : IDocTrUtil
         string fullPath = ValidatePath(path);
         return RecognizeCore(new DocTrRequest
         {
-            Kind = Path.GetExtension(fullPath).Equals(".pdf", StringComparison.OrdinalIgnoreCase) ? "pdf" : "images",
+            Kind = Path.GetExtension(fullPath.AsSpan()).Equals(".pdf", StringComparison.OrdinalIgnoreCase) ? "pdf" : "images",
             Paths = [fullPath]
         }, cancellationToken);
     }
@@ -64,7 +65,7 @@ public sealed class DocTrUtil : IDocTrUtil
         string[] fullPaths = paths.Select(ValidatePath).ToArray();
         if (fullPaths.Length == 0)
             throw new ArgumentException("At least one image is required.", nameof(paths));
-        if (fullPaths.Any(path => Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)))
+        if (fullPaths.Any(path => Path.GetExtension(path.AsSpan()).Equals(".pdf", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Use Recognize for PDF files.", nameof(paths));
         return RecognizeCore(new DocTrRequest { Kind = "images", Paths = fullPaths }, cancellationToken);
     }
@@ -88,13 +89,14 @@ public sealed class DocTrUtil : IDocTrUtil
 
     private async ValueTask<DocTrResult> RecognizeCore(DocTrRequest request, CancellationToken cancellationToken)
     {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
-        SemaphoreLease lease = await _gate.Acquire(linked.Token).ConfigureAwait(false);
+        using var linked = cancellationToken.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token) : null;
+        CancellationToken operationToken = linked?.Token ?? _lifetime.Token;
+        SemaphoreLease lease = await _gate.Acquire(operationToken).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed.Value, this);
-            string interpreter = await Prepare(linked.Token).ConfigureAwait(false);
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
+            string interpreter = await Prepare(operationToken).ConfigureAwait(false);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(operationToken);
             timeout.CancelAfter(_options.RecognitionTimeout);
             try
             {
@@ -113,7 +115,7 @@ public sealed class DocTrUtil : IDocTrUtil
             {
                 // Discard the process after failure so no delayed response can reach a later caller.
                 await StopWorker().ConfigureAwait(false);
-                if (timeout.IsCancellationRequested && !linked.IsCancellationRequested)
+                if (timeout.IsCancellationRequested && !operationToken.IsCancellationRequested)
                     throw new TimeoutException($"docTR recognition exceeded {_options.RecognitionTimeout}.");
                 throw;
             }
