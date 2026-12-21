@@ -10,6 +10,14 @@ namespace Soenneker.DocTr.Util;
 
 internal sealed class DocTrWorker : IAsyncDisposable
 {
+    private static readonly Lazy<string> _script = new(static () =>
+    {
+        using Stream resource = typeof(DocTrWorker).Assembly.GetManifestResourceStream("Soenneker.DocTr.Util.Resources.doctr_worker.py")
+            ?? throw new InvalidOperationException("The embedded docTR script is missing.");
+        using var reader = new StreamReader(resource);
+        return reader.ReadToEnd();
+    });
+
     private readonly IPythonSession _session;
 
     private DocTrWorker(IPythonSession session) => _session = session;
@@ -17,13 +25,7 @@ internal sealed class DocTrWorker : IAsyncDisposable
     public static async ValueTask<DocTrWorker> Start(IPythonUtil pythonUtil, string interpreter,
         CancellationToken lifetimeToken, string? script = null)
     {
-        if (script is null)
-        {
-            using Stream resource = typeof(DocTrWorker).Assembly.GetManifestResourceStream("Soenneker.DocTr.Util.Resources.doctr_worker.py")
-                ?? throw new InvalidOperationException("The embedded docTR script is missing.");
-            using var reader = new StreamReader(resource);
-            script = reader.ReadToEnd();
-        }
+        script ??= _script.Value;
         return new DocTrWorker(await pythonUtil.StartSession(interpreter, script, lifetimeToken).ConfigureAwait(false));
     }
 

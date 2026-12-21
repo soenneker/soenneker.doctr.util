@@ -62,11 +62,15 @@ public sealed class DocTrUtil : IDocTrUtil
     {
         ObjectDisposedException.ThrowIf(_disposed.Value, this);
         ArgumentNullException.ThrowIfNull(paths);
-        string[] fullPaths = paths.Select(ValidatePath).ToArray();
+        string[] fullPaths = paths is string[] array ? Array.ConvertAll(array, ValidatePath) : paths.Select(ValidatePath).ToArray();
         if (fullPaths.Length == 0)
             throw new ArgumentException("At least one image is required.", nameof(paths));
-        if (fullPaths.Any(path => Path.GetExtension(path.AsSpan()).Equals(".pdf", StringComparison.OrdinalIgnoreCase)))
-            throw new ArgumentException("Use Recognize for PDF files.", nameof(paths));
+        foreach (string path in fullPaths)
+        {
+            if (Path.GetExtension(path.AsSpan()).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Use Recognize for PDF files.", nameof(paths));
+        }
+
         return RecognizeCore(new DocTrRequest { Kind = "images", Paths = fullPaths }, cancellationToken);
     }
 
