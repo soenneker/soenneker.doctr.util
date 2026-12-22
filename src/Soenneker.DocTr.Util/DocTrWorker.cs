@@ -32,14 +32,14 @@ internal sealed class DocTrWorker : IAsyncDisposable
     public async ValueTask Initialize(DocTrOptions options, CancellationToken cancellationToken)
     {
         using JsonDocument response = await Exchange(JsonSerializer.Serialize(options, DocTrJsonContext.Default.DocTrOptions), cancellationToken).ConfigureAwait(false);
-        if (!response.RootElement.TryGetProperty("ready", out JsonElement ready) || ready.ValueKind != JsonValueKind.True)
+        if (!response.RootElement.TryGetProperty("ready"u8, out JsonElement ready) || ready.ValueKind != JsonValueKind.True)
             throw new InvalidOperationException("docTR did not report readiness.");
     }
 
     public async ValueTask<DocTrResult> Recognize(DocTrRequest request, CancellationToken cancellationToken)
     {
         using JsonDocument response = await Exchange(JsonSerializer.Serialize(request, DocTrJsonContext.Default.DocTrRequest), cancellationToken).ConfigureAwait(false);
-        if (!response.RootElement.TryGetProperty("result", out JsonElement result))
+        if (!response.RootElement.TryGetProperty("result"u8, out JsonElement result))
             throw new InvalidOperationException("docTR returned an invalid response.");
         return result.Deserialize(DocTrJsonContext.Default.DocTrResult) ?? throw new InvalidOperationException("docTR returned an empty result.");
     }
@@ -47,7 +47,7 @@ internal sealed class DocTrWorker : IAsyncDisposable
     private async ValueTask<JsonDocument> Exchange(string input, CancellationToken cancellationToken)
     {
         JsonDocument response = JsonDocument.Parse(await _session.Exchange(input, cancellationToken).ConfigureAwait(false));
-        if (response.RootElement.TryGetProperty("error", out JsonElement error))
+        if (response.RootElement.TryGetProperty("error"u8, out JsonElement error))
         {
             string? message = error.GetString();
             response.Dispose();
