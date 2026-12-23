@@ -1,3 +1,6 @@
+using Soenneker.Utils.MemoryStream;
+using Microsoft.Extensions.Logging.Abstractions;
+using Soenneker.Utils.File.Abstract;
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -11,6 +14,8 @@ namespace Soenneker.DocTr.Util.Tests;
 
 public sealed class DocTrUtilTests
 {
+    private static readonly IFileUtil _files = new Soenneker.Utils.File.FileUtil(NullLogger<Soenneker.Utils.File.FileUtil>.Instance, new MemoryStreamUtil());
+
     [Test]
     public async Task ModelReuseIsEnabledByDefaultAndCanBeDisabled(CancellationToken cancellationToken)
     {
@@ -29,7 +34,7 @@ public sealed class DocTrUtilTests
         }
         finally
         {
-            File.Delete(path);
+            await _files.Delete(path);
         }
     }
 
@@ -61,7 +66,7 @@ public sealed class DocTrUtilTests
     public async Task PdfCannotBePassedAsAnImage(CancellationToken cancellationToken)
     {
         string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".PDF");
-        await File.WriteAllTextAsync(path, "not a real PDF", cancellationToken: cancellationToken);
+        await _files.Write(path, "not a real PDF", cancellationToken: cancellationToken);
         try
         {
             await using var util = new DocTrUtil(new UnavailablePythonUtil());
@@ -74,7 +79,7 @@ public sealed class DocTrUtilTests
         }
         finally
         {
-            File.Delete(path);
+            await _files.Delete(path);
         }
     }
 
